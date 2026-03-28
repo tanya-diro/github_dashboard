@@ -108,7 +108,7 @@ To use the **live GitHub API**:
    GITHUB_USE_MOCK="false"
    ```
 
-3. Run **Scan now** on the dashboard. **Live scans** call `GET /orgs/{org}/repos` (paginated), then `GET /repos/{owner}/{repo}/languages` per repository for primary language, breakdown, and an approximate LOC estimate from GitHub’s byte counts. **Last used** comes from `pushed_at` / `updated_at` on the list payload. Branches, Docker, dependencies, and workflow history are **not** fetched for live orgs (mock/demo seed data still includes rich sample fields). Tune `GITHUB_SCAN_REPO_DELAY_MS` if you hit secondary rate limits on large orgs.
+3. Run **Scan now** on the dashboard. **Live scans** call `GET /orgs/{org}/repos` (paginated), then per repository: `GET /repos/{owner}/{repo}/languages` (primary language + approximate LOC from byte counts), a `Dockerfile` existence check via the Contents API, and GitHub Packages (`/orgs/.../packages/container/.../versions`) to resolve **GHCR image size** when the container package name matches the repo (trying lowercase names). Add the **`read:packages`** scope for private packages. Set `GITHUB_FETCH_DOCKER_METADATA=false` to skip Docker entirely, or `GITHUB_FETCH_PACKAGE_IMAGE_SIZE=false` for Dockerfile-only (no size). **Last used** comes from `pushed_at` / `updated_at` on the list. Branches and dependency workflow history are **not** fetched for live orgs. Tune `GITHUB_SCAN_REPO_DELAY_MS` on large orgs.
 
 4. Or trigger via API:
 

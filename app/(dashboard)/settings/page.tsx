@@ -32,7 +32,8 @@ export default function SettingsPage() {
             <li>
               Put a PAT in <code className="font-mono">GITHUB_TOKEN</code> (never commit it). Scopes:{" "}
               <code className="font-mono">repo</code>, <code className="font-mono">read:org</code>,{" "}
-              <code className="font-mono">read:actions</code>.
+              <code className="font-mono">read:actions</code>, and{" "}
+              <code className="font-mono">read:packages</code> if you want GHCR image sizes from GitHub Packages.
             </li>
             <li>
               Set <code className="font-mono">GITHUB_ORG</code> to your org&apos;s GitHub login (slug in the URL), not{" "}
@@ -49,13 +50,15 @@ export default function SettingsPage() {
               a scan runs; seed data stays until then.
             </li>
             <li>
-              Live <strong>Scan now</strong> calls the org repository list, then{" "}
-              <code className="font-mono">GET /repos/.../languages</code> per repo for technology breakdown.{" "}
-              <strong>Last used</strong> still uses <code className="font-mono">pushed_at</code> /{" "}
-              <code className="font-mono">updated_at</code> from the list. Branches, workflows, Docker, and dependency
-              scans are not fetched. Optional <code className="font-mono">GITHUB_SCAN_REPO_DELAY_MS</code> spaces
-              language requests. If listing returns <strong>403</strong>, authorize <strong>SAML SSO</strong> for your
-              token.
+              Live <strong>Scan now</strong> calls the org repository list, then per repo:{" "}
+              <code className="font-mono">languages</code>, a <code className="font-mono">Dockerfile</code> contents
+              check, and (unless disabled) GitHub Packages to match a <strong>GHCR</strong> container named like the
+              repository for compressed image size. Add <code className="font-mono">read:packages</code> on the token for
+              private packages. Set <code className="font-mono">GITHUB_FETCH_DOCKER_METADATA=false</code> to skip all
+              Docker calls, or <code className="font-mono">GITHUB_FETCH_PACKAGE_IMAGE_SIZE=false</code> for Dockerfile
+              only. <strong>Last used</strong> uses <code className="font-mono">pushed_at</code> /{" "}
+              <code className="font-mono">updated_at</code> from the list. Branches, workflows, and dependency analysis
+              are not fetched. Use <code className="font-mono">GITHUB_SCAN_REPO_DELAY_MS</code> on large orgs.
             </li>
           </ol>
         </CardContent>
