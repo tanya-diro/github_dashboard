@@ -123,7 +123,7 @@ To use the **live GitHub API**:
 
 If **listing** org repositories returns **403**, the token usually needs **SSO authorization** for that organization (GitHub → **Settings** → **Developer settings** → your PAT → **Configure SSO** → Authorize). Fine-grained tokens need **Metadata: Read** (and org access) for `GET /orgs/{org}/repos`.
 
-Large orgs issue one **languages** request per repository after listing; use `GITHUB_SCAN_REPO_DELAY_MS` (default 800ms) if GitHub returns abuse or secondary rate-limit errors.
+Large orgs issue **languages** plus Docker (Contents + up to a few Packages) calls per repository after listing; use `GITHUB_SCAN_REPO_DELAY_MS` (default 800ms) if GitHub returns abuse or secondary rate-limit errors.
 
 The same scan logic is exposed for schedulers:
 
@@ -136,6 +136,19 @@ Set `CRON_SECRET` in `.env` and configure your cron job or GitHub Action to call
 ## CI builds
 
 `next build` does not require a live database: dashboard routes that use Prisma are marked `dynamic = "force-dynamic"`. You still need `DATABASE_URL` at **runtime** (`npm start` / hosting).
+
+## Deploying on Vercel
+
+This app is **Next.js** — Vercel must use the Next.js build pipeline, not a static “output folder” under `public`.
+
+1. **Project → Settings → General**
+   - **Framework Preset:** `Next.js` (not “Other”).
+2. **Project → Settings → Build & Development Settings**
+   - Turn **off** any override that sets **Output Directory** to `public` (or anything other than the default). For Next.js, leave **Output Directory** empty / default.
+3. **Root Directory:** repository root (unless the app lives in a subfolder).
+4. **Environment variables:** set `DATABASE_URL`, `GITHUB_TOKEN`, `GITHUB_ORG`, `INTERNAL_DASHBOARD_PASSWORD`, `INTERNAL_SESSION_SECRET`, and optional vars from `.env.example`. Run `npx prisma db push` (or a migration) against the production database before relying on the UI.
+
+The repo includes `vercel.json` with `"framework": "nextjs"` so new imports pick up the correct preset. If you still see *“No Output Directory named public”*, the dashboard override above is almost always the cause.
 
 ## NPM scripts
 
