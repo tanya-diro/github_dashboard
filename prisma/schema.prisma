@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RepoVisibility {
+  PUBLIC
+  PRIVATE
+  INTERNAL
+}
+
+enum ScanStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ActivityType {
+  WORKFLOW_RUN
+  COMMIT
+  PUSH
+  OTHER
+}
+
+model Organization {
+  id           String         @id @default(cuid())
+  githubLogin  String         @unique
+  name         String
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  repositories Repository[]
+  scanRuns     ScanRun[]
+}
+
+model Repository {
+  id                    String         @id @default(cuid())
+  organizationId      String
+  organization        Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  githubId              String         @unique
+  name                  String
+  fullName              String         @unique
+  url                   String
+  defaultBranch         String?
+  isArchived            Boolean        @default(false)
+  visibility            RepoVisibility @default(PRIVATE)
+  lastUsedDate          DateTime?
+  linesOfCode           Int            @default(0)
+  primaryTechnology     String?
+  dockerImageSizeMb     Float?
+  unusedDependencyCount Int            @default(0)
+  hasDockerfile         Boolean        @default(false)
+  lastScanAt            DateTime?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  branches           Branch[]
+  technologyProfile  TechnologyProfile?
+  dependencyFindings DependencyFinding[]
+  dockerImages       DockerImageInfo[]
+  activities         ActivityRecord[]
+
+  @@index([organizationId])
+  @@index([primaryTechnology])
+  @@index([lastUsedDate])
+}
+
+model Branch {
+  id             String     @id @default(cuid())
+  repositoryId   String
+  repository     Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  name           String
+  lastCommitSha  String?
+  lastCommitDate DateTime?
+
+  @@unique([repositoryId, name])
+  @@index([repositoryId, lastCommitDate])
+}
+
+model TechnologyProfile {
+  id                  String     @id @default(cuid())
+  repositoryId      String     @unique
+  repository        Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  primaryLanguage     String?
+  languagesJson       Json
+  frameworksJson      Json
+  packageManagersJson Json
+  infraJson           Json
+}
+
+model DependencyFinding {
+  id           String     @id @default(cuid())
+  repositoryId String
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  name         String
+  version      String?
+  scope        String?
+  ecosystem    String
+  status       String
+  isUnused     Boolean    @default(false)
+  detailJson   Json?
+
+  @@index([repositoryId])
+  @@index([isUnused])
+}
+
+model DockerImageInfo {
+  id           String     @id @default(cuid())
+  repositoryId String
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  imageName    String
+  tag          String
+  sizeBytes    BigInt?
+  lastPushedAt DateTime?
+
+  @@unique([repositoryId, imageName, tag])
+}
+
+model ActivityRecord {
+  id           String       @id @default(cuid())
+  repositoryId String
+  repository   Repository   @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  type         ActivityType
+  eventDate    DateTime
+  source       String
+  payloadJson  Json?
+
+  @@index([repositoryId, eventDate])
+}
+
+model ScanRun {
+  id             String        @id @default(cuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  startedAt      DateTime      @default(now())
+  completedAt    DateTime?
+  status         ScanStatus    @default(PENDING)
+  summaryJson    Json?
+
+  @@index([organizationId, startedAt])
+}

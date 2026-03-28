@@ -1,0 +1,21 @@
+name: Scheduled org scan
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch: {}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger dashboard scan
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$DASHBOARD_URL" ]; then
+            echo "Set CRON_SECRET and DASHBOARD_URL repository secrets."
+            exit 1
+          fi
+          curl -fsS -H "x-cron-secret: ${CRON_SECRET}" "${DASHBOARD_URL%/}/api/cron/scan"

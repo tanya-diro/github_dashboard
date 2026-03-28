@@ -1,36 +1,167 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GitHub Org Radar
 
-## Getting Started
+Internal dashboard for a GitHub organization: repository inventory, lines of code, technology detection, unused dependency signals, Docker image sizing, activity, and branch snapshots. Built with **Next.js 14 (App Router)**, **TypeScript**, **Tailwind CSS**, **PostgreSQL**, and **Prisma**.
 
-First, run the development server:
+## Features
+
+- **Dashboard** with summary KPIs, scan trend chart, primary-language distribution, and stale-repository buckets (30 / 60 / 90 days).
+- **Repositories** table with search, filters (technology, activity, Docker, dependencies), sorting, pagination, CSV export, and status badges (Active / Stale, No Docker, Unused deps).
+- **Repository detail** with technology breakdown, unused dependency list, branches, Docker metadata, activity history, and last scan time.
+- **Scan orchestration** via **Scan now** (UI/API) or **cron-compatible** `GET /api/cron/scan` with `x-cron-secret`.
+- **Layered architecture**: `app/`, `components/`, `lib/`, `services/`, `repositories/`, `prisma/`, `types/`, `jobs/`.
+- **GitHub REST client** with retries and rate-limit aware backoff; **mock mode** when no token is configured.
+- **Analyzers**: LOC via `cloc` when available (mock fallback), dependency adapters (Node depcheck hook, Maven/Gradle/Python placeholders), Docker registry placeholder with mock sizing.
+
+## Prerequisites
+
+- Node.js 20+
+- PostgreSQL 14+
+- npm
+
+## Quick start
+
+1. **Install dependencies**
+
+   ```bash
+   npm install
+   ```
+
+2. **Configure environment**
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Set `DATABASE_URL` to your PostgreSQL database.
+
+3. **Create schema and seed demo data**
+
+   ```bash
+   npm run db:push
+   npm run db:seed
+   ```
+
+4. **Run the app**
+
+   ```bash
+   npm run dev
+   ```
+
+5. **Sign in**
+
+   Open [http://localhost:3000/login](http://localhost:3000/login).  
+   Default password (from `.env.example`): `changeme` — override with `INTERNAL_DASHBOARD_PASSWORD`.
+
+6. **Explore**
+
+   - [http://localhost:3000/dashboard](http://localhost:3000/dashboard)
+   - [http://localhost:3000/repositories](http://localhost:3000/repositories)
+   - [http://localhost:3000/scans](http://localhost:3000/scans)
+   - [http://localhost:3000/settings](http://localhost:3000/settings)
+
+## PostgreSQL (required for `db:push` / `db:seed`)
+
+**Error `P1001: Can't reach database server`** means nothing is listening on the host/port in `DATABASE_URL` (usually `localhost:5432`).
+
+1. **Docker Desktop** — Start the app and wait until Docker is “running” (the daemon must be up; `docker ps` should work).
+2. **Start Postgres** (from the project root):
+
+   ```bash
+   npm run db:up
+   ```
+
+   (Same as `docker compose up -d`.)
+
+   Or a one-off container:
+
+   ```bash
+   docker run --name gh-dash-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=github_dashboard -p 5432:5432 -d postgres:16
+   ```
+
+3. **Match `.env`** to the container (default in `.env.example`):
+
+   ```env
+   DATABASE_URL="postgresql://postgres:postgres@localhost:5432/github_dashboard?schema=public"
+   ```
+
+4. Retry:
+
+   ```bash
+   npm run db:push
+   npm run db:seed
+   ```
+
+**Without Docker:** install PostgreSQL (e.g. [Postgres.app](https://postgresapp.com/) or `brew install postgresql@16`), create a database named `github_dashboard`, and point `DATABASE_URL` at it.
+
+## Switching from mock data to live GitHub
+
+By default, if `GITHUB_TOKEN` is **empty**, the app uses **mock** repositories defined in `lib/mock-repo-templates.ts` (organization `demo-org`), aligned with the Prisma seed.
+
+To use the **live GitHub API**:
+
+1. Create a PAT with at least `repo` and `read:org` (workflow/actions data is optional for the current lightweight scan).
+2. Set in `.env`:
+
+   ```env
+   GITHUB_TOKEN="ghp_..."
+   GITHUB_ORG="your-org-login"
+   GITHUB_USE_MOCK="false"
+   ```
+
+3. Run **Scan now** on the dashboard. **Live scans** call `GET /orgs/{org}/repos` (paginated), then `GET /repos/{owner}/{repo}/languages` per repository for primary language, breakdown, and an approximate LOC estimate from GitHub’s byte counts. **Last used** comes from `pushed_at` / `updated_at` on the list payload. Branches, Docker, dependencies, and workflow history are **not** fetched for live orgs (mock/demo seed data still includes rich sample fields). Tune `GITHUB_SCAN_REPO_DELAY_MS` if you hit secondary rate limits on large orgs.
+
+4. Or trigger via API:
+
+   ```bash
+   curl -X POST http://localhost:3000/api/scan \
+     -H "Cookie: ghdash_session=..." 
+   ```
+
+   (You must be logged in; obtain the session cookie from the browser after login.)
+
+### SAML SSO and 403 on repository listing
+
+If **listing** org repositories returns **403**, the token usually needs **SSO authorization** for that organization (GitHub → **Settings** → **Developer settings** → your PAT → **Configure SSO** → Authorize). Fine-grained tokens need **Metadata: Read** (and org access) for `GET /orgs/{org}/repos`.
+
+Large orgs issue one **languages** request per repository after listing; use `GITHUB_SCAN_REPO_DELAY_MS` (default 800ms) if GitHub returns abuse or secondary rate-limit errors.
+
+The same scan logic is exposed for schedulers:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+curl -H "x-cron-secret: $CRON_SECRET" "http://localhost:3000/api/cron/scan"
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Set `CRON_SECRET` in `.env` and configure your cron job or GitHub Action to call this endpoint on a schedule.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## CI builds
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`next build` does not require a live database: dashboard routes that use Prisma are marked `dynamic = "force-dynamic"`. You still need `DATABASE_URL` at **runtime** (`npm start` / hosting).
 
-## Learn More
+## NPM scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Script        | Description                          |
+| ------------- | ------------------------------------ |
+| `npm run dev` | Next.js dev server                   |
+| `npm run build` | `prisma generate` + production build |
+| `npm start`   | Start production server              |
+| `npm run db:push` | `prisma db push` (dev schema sync) |
+| `npm run db:seed` | Seed demo organization + repos   |
+| `npm run db:studio` | Prisma Studio                    |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Project layout (high level)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `app/` — routes, layouts, API route handlers.
+- `components/` — UI building blocks and dashboard widgets.
+- `lib/` — config, Prisma client, auth helpers, dashboard data helpers.
+- `services/` — GitHub client, branch/activity/Docker/technology/dependency/LOC services.
+- `repositories/` — Prisma-backed query layer for organizations and repositories.
+- `jobs/scan-orchestrator.ts` — cron-friendly scan entrypoint.
+- `prisma/schema.prisma` — data model (`Organization`, `Repository`, `Branch`, `TechnologyProfile`, `DependencyFinding`, `DockerImageInfo`, `ActivityRecord`, `ScanRun`).
 
-## Deploy on Vercel
+## Authentication note
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The current auth model is a **deliberate placeholder**: password check + signed HTTP-only cookie. Replace with your IdP (OIDC/SAML) or session store before wide deployment. Rotate `INTERNAL_SESSION_SECRET` and `INTERNAL_DASHBOARD_PASSWORD` for any shared environment.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## License
+
+Private / internal use — adjust per your organization.
