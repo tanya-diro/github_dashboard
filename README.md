@@ -146,7 +146,11 @@ This app is **Next.js** — Vercel must use the Next.js build pipeline, not a st
 2. **Project → Settings → Build & Development Settings**
    - Turn **off** any override that sets **Output Directory** to `public` (or anything other than the default). For Next.js, leave **Output Directory** empty / default.
 3. **Root Directory:** repository root (unless the app lives in a subfolder).
-4. **Environment variables:** set `DATABASE_URL`, `GITHUB_TOKEN`, `GITHUB_ORG`, `INTERNAL_DASHBOARD_PASSWORD`, `INTERNAL_SESSION_SECRET`, and optional vars from `.env.example`. Run `npx prisma db push` (or a migration) against the production database before relying on the UI.
+4. **Environment variables (required):** Vercel does **not** read your local `.env`. Open **Project → Settings → Environment Variables** and add at least:
+   - **`DATABASE_URL`** — your hosted Postgres URL (e.g. Neon, Supabase, Railway). Enable it for **Production** (and **Preview** if you use preview deployments). Without this, Prisma fails at runtime with *“Environment variable not found: DATABASE_URL”*.
+   - **`GITHUB_TOKEN`**, **`GITHUB_ORG`**, **`INTERNAL_DASHBOARD_PASSWORD`**, **`INTERNAL_SESSION_SECRET`** — see `.env.example` for the full list.
+   After saving variables, run **Deployments → … → Redeploy** so new lambdas pick them up.
+5. **Database schema:** from your machine (or CI), point `DATABASE_URL` at the **same** production database and run `npx prisma db push` (or migrate) once before using the app.
 
 The repo includes `vercel.json` with `"framework": "nextjs"` so new imports pick up the correct preset. If you still see *“No Output Directory named public”*, the dashboard override above is almost always the cause.
 
